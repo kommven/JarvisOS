@@ -4,6 +4,47 @@ JarvisOS is a live Linux system. Its built-in assistant is called Hearth. Hearth
 
 Hearth is a local helper: a chat window on the machine, optional speech, and tools for files, packages, Wi-Fi, volume, reminders, and small saved skills. This project is not affiliated with any trademark holder.
 
+## Make a USB stick from GitHub
+
+Rufus writes an `.iso` file. It does not write a git checkout. The ISO is not stored in the repository. GitHub Actions builds it and keeps the file for 14 days.
+
+1. Install [Rufus 4.x](https://rufus.ie) on Windows. Use the official download from that site.
+2. On GitHub, open the repository, then **Actions**, then **Build ISO**, then **Run workflow**.
+   - **Profile:** `desktop` for the windowed system with the assistant. `slim` is a text console only.
+   - **Bundle runtimes:** `0` finishes sooner. `1` compiles llama.cpp and whisper.cpp into the image.
+3. When the run is green, open it and download the artifact named `hearthos-amd64-iso`. Unzip it. You should see `hearthos-amd64.iso` and `SHA256SUMS`.
+4. In PowerShell, from the folder that contains those files, check the download:
+
+```powershell
+Get-FileHash .\hearthos-amd64.iso -Algorithm SHA256
+Get-Content .\SHA256SUMS
+```
+
+The two hashes must match.
+5. Plug in a USB stick of at least 8 GB. Use 32 GB if you want the assistant’s memory to survive a reboot. Rufus erases the stick.
+6. Open Rufus and set it like this:
+
+| Rufus field | Setting |
+| --- | --- |
+| Device | your USB stick |
+| Boot selection | `hearthos-amd64.iso` |
+| Image option | **Write in ISO Image mode** if Rufus asks. DD mode also boots. The persistence slider exists only in ISO mode. |
+| Partition scheme | **GPT** on a PC from the last decade. **MBR** for an old BIOS-only PC, or for one stick that should boot both ways. |
+| Target system | **UEFI (non CSM)** when the scheme is GPT. **BIOS or UEFI** when the scheme is MBR. |
+| File system | **NTFS** |
+| Cluster size | default |
+| Volume label | `HEARTHOS` |
+| Persistent partition size | 4 GB or more, when the slider appears. 8 GB on a 32 GB stick is a practical size. |
+
+NTFS is the boot volume. It has no 4 GB file limit, and it keeps a journal, so a stick pulled out mid-write is less likely to lose the whole directory than FAT32. Rufus 4 adds a tiny FAT boot partition of its own (UEFI:NTFS, Secure Boot signed) so the PC can start, then reads the image from the NTFS volume. Leave that small partition alone.
+
+exFAT is a strong flash format, and its UEFI driver cannot be Secure Boot signed, so Rufus does not offer it for Linux images. The persistence area Rufus adds is ext4. A later install to an internal disk uses btrfs. Those two are the formats Linux actually runs on.
+
+7. Click **Start**. If a second prompt asks ISO or DD, choose **ISO Image mode**.
+8. Restart the PC, open the firmware boot menu, and choose the USB stick. Common keys are F12 (Dell, Lenovo, Framework), Esc then F9 (HP), and Esc or F8 (ASUS). The live account is `hearth` with password `hearth`.
+
+If the **Build ISO** workflow has never been run, or the artifact is older than 14 days, there is nothing for Rufus to write. Run the workflow again. Cloning the source and selecting the repository folder in Rufus will not boot.
+
 ## Why Debian
 
 The image is Debian 13 (Trixie), built with Debian’s `live-build`. That stack is the one that already produces hybrid ISOs: the same file boots on UEFI and on legacy BIOS, and Rufus, balenaEtcher, and Ventoy can write it. Debian packages Calamares, NetworkManager, GRUB, a signed shim, btrfs, and snapper. The stable release is supported for years, which matters more for a USB you might boot next month than a rolling snapshot does.
@@ -66,6 +107,8 @@ docker run --privileged --rm -v ${PWD}:/src hearthos-builder
 
 ## Flash it with Rufus
 
+The settings are the same when the ISO was built on your own PC. The download path is in [Make a USB stick from GitHub](#make-a-usb-stick-from-github).
+
 Use Rufus 4.x on Windows. These are the settings that match this hybrid Debian image.
 
 1. **Device:** your USB stick. Rufus will erase it.
@@ -74,7 +117,7 @@ Use Rufus 4.x on Windows. These are the settings that match this hybrid Debian i
 4. **Partition scheme and target system,** pick one:
    - Modern PC (the usual choice): **GPT** and **UEFI (non CSM)**.
    - Old BIOS-only PC, or one stick that should boot both BIOS and UEFI: **MBR** and **BIOS or UEFI**.
-5. **File system:** **FAT32**. Leave the cluster size on the default.
+5. **File system:** **NTFS**. Leave the cluster size on the default. Rufus adds its own small UEFI boot partition so the stick still starts. If that menu is locked, the ISO has no file over 4 GB and Rufus has kept a simpler layout; choose NTFS whenever the menu lets you.
 6. **Volume label:** `HEARTHOS` is fine.
 7. **Persistent partition size:** if the slider appears, set it to at least 4 GB. 8 GB on a 32 GB stick is a practical size. This ext partition is where the assistant’s memory, skills, and your files survive a reboot. The image already puts `persistence` on the kernel command line, which is the Debian keyword (Ubuntu uses `persistent`).
 8. Click **Start**.
