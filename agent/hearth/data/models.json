@@ -1,0 +1,66 @@
+{
+  "models": [
+    {
+      "id": "qwen2.5-0.5b",
+      "name": "Qwen2.5 0.5B Instruct (Q4_K_M)",
+      "ram_min_mb": 3500,
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "filename": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+          "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+          "bytes": 491400032
+        }
+      ]
+    },
+    {
+      "id": "qwen2.5-1.5b",
+      "name": "Qwen2.5 1.5B Instruct (Q4_K_M)",
+      "ram_min_mb": 7000,
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "filename": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+          "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+          "bytes": 1117320736
+        }
+      ]
+    },
+    {
+      "id": "qwen2.5-3b",
+      "name": "Qwen2.5 3B Instruct (Q4_K_M)",
+      "ram_min_mb": 14000,
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "filename": "qwen2.5-3b-instruct-q4_k_m.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+          "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+          "bytes": 2104932768
+        }
+      ]
+    },
+    {
+      "id": "qwen2.5-7b",
+      "name": "Qwen2.5 7B Instruct (Q4_K_M, two parts)",
+      "ram_min_mb": 28000,
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "filename": "qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
+          "sha256": "dfce12e3862a5283ccfb88221b48480e58745165de856439950d0f22590580db",
+          "bytes": 3993201344
+        },
+        {
+          "filename": "qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m-00002-of-00002.gguf",
+          "sha256": "539cf93f78e887edea1c04e2d7d8cdaca9d01dae9c9025bcb8accbe29df3d72a",
+          "bytes": 689872288
+        }
+      ]
+    }
+  ]
+}

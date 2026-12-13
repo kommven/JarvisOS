@@ -1,0 +1,22 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "NoDefaultBookmarks": true,
+    "Homepage": {
+      "URL": "http://127.0.0.1:7777/",
+      "Locked": false
+    },
+    "Preferences": {
+      "browser.startup.homepage": "http://127.0.0.1:7777/",
+      "browser.shell.checkDefaultBrowser": false,
+      "datareporting.policy.dataSubmissionEnabled": false,
+      "toolkit.telemetry.enabled": false,
+      "toolkit.telemetry.unified": false,
+      "app.shield.optoutstudies.enabled": false,
+      "browser.newtabpage.activity-stream.feeds.telemetry": false,
+      "browser.ping-centre.telemetry": false
+    }
+  }
+}

@@ -1,0 +1,9 @@
+NAME="Hearth OS"
+VERSION="0.1.0"
+ID=hearthos
+ID_LIKE=debian
+PRETTY_NAME="Hearth OS 0.1.0"
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://www.debian.org/Bugs/"
+VERSION_CODENAME=trixie

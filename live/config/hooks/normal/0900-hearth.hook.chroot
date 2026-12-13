@@ -1,0 +1,27 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# Runs inside the image chroot after packages are installed.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+groupadd --system hearth || true
+systemctl enable hearth.service \
+    || ln -sfn ../hearth.service /etc/systemd/system/multi-user.target.wants/hearth.service
+systemctl enable serial-getty@ttyS0.service || true
+
+sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+locale-gen en_US.UTF-8
+update-locale LANG=en_US.UTF-8 || true
+
+install -d -m 0750 -o root -g hearth /var/lib/hearth
+python3 -c 'import sys; sys.path.insert(0, "/usr/lib/hearth"); import hearth; print(hearth.__version__)'
+
+if [ -f /etc/hearth/build-flags ] && grep -q '^BUNDLE_RUNTIMES=1' /etc/hearth/build-flags; then
+    apt-get update
+    apt-get install -y --no-install-recommends cmake g++ make pkg-config git ca-certificates
+    /usr/sbin/hearth-setup-runtimes
+    apt-get purge -y cmake g++ make pkg-config || true
+    apt-get autoremove -y
+    apt-get clean
+    rm -rf /var/lib/apt/lists/* /tmp/hearth-src
+fi

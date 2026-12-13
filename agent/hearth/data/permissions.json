@@ -1,0 +1,27 @@
+{
+  "tools": {
+    "files.read": "allow",
+    "files.list": "allow",
+    "files.write": "ask",
+    "files.delete": "ask",
+    "files.move": "ask",
+    "shell.run": "ask",
+    "shell.run_safe": "allow",
+    "packages.install": "ask",
+    "packages.remove": "ask",
+    "settings.volume": "allow",
+    "settings.brightness": "allow",
+    "settings.wifi_scan": "allow",
+    "settings.wifi_connect": "ask",
+    "web.search": "allow",
+    "apps.open": "allow",
+    "apps.list": "allow",
+    "reminders.add": "allow",
+    "reminders.list": "allow",
+    "reminders.cancel": "allow",
+    "skills.propose": "ask",
+    "skills.run": "allow",
+    "snapshots.create": "allow",
+    "snapshots.rollback": "ask"
+  }
+}

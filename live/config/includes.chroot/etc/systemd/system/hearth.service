@@ -1,0 +1,21 @@
+[Unit]
+Description=Hearth local assistant
+Documentation=file:///usr/share/doc/hearth/README
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/hearth serve
+Restart=on-failure
+RestartSec=2
+WorkingDirectory=/var/lib/hearth
+StateDirectory=hearth
+StateDirectoryMode=0750
+Environment=PYTHONPATH=/usr/lib/hearth
+Environment=HEARTH_AUTO_DOWNLOAD=1
+Environment=HEARTH_STATE_DIR=/var/lib/hearth
+Environment=HEARTH_HOME=/home/hearth
+
+[Install]
+WantedBy=multi-user.target

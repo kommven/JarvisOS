@@ -1,0 +1,65 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0
+# live-build configuration for a hybrid BIOS + UEFI image.
+set -eu
+
+SUITE="${DEBIAN_SUITE:-trixie}"
+MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
+SECURITY_MIRROR="${DEBIAN_SECURITY_MIRROR:-http://security.debian.org/debian-security}"
+NONFREE="${INCLUDE_NONFREE_FIRMWARE:-0}"
+
+if [ "$NONFREE" = "1" ]; then
+    AREAS="main non-free-firmware"
+    FIRMWARE=true
+else
+    AREAS="main"
+    FIRMWARE=false
+fi
+
+lb config noauto \
+    --ignore-system-defaults \
+    --mode debian \
+    --distribution "$SUITE" \
+    --parent-distribution "$SUITE" \
+    --archive-areas "$AREAS" \
+    --parent-archive-areas "$AREAS" \
+    --mirror-bootstrap "$MIRROR" \
+    --mirror-chroot "$MIRROR" \
+    --mirror-binary "$MIRROR" \
+    --mirror-chroot-security "$SECURITY_MIRROR" \
+    --mirror-binary-security "$SECURITY_MIRROR" \
+    --parent-mirror-bootstrap "$MIRROR" \
+    --parent-mirror-chroot "$MIRROR" \
+    --parent-mirror-binary "$MIRROR" \
+    --parent-mirror-chroot-security "$SECURITY_MIRROR" \
+    --parent-mirror-binary-security "$SECURITY_MIRROR" \
+    --security true \
+    --updates true \
+    --backports false \
+    --apt-recommends true \
+    --apt-source-archives false \
+    --apt-indices false \
+    --firmware-binary "$FIRMWARE" \
+    --firmware-chroot "$FIRMWARE" \
+    --binary-image iso-hybrid \
+    --bootloaders "syslinux grub-efi" \
+    --uefi-secure-boot auto \
+    --debian-installer none \
+    --memtest none \
+    --win32-loader false \
+    --source false \
+    --checksums sha256 \
+    --zsync false \
+    --initramfs live-boot \
+    --initsystem systemd \
+    --system live \
+    --architecture amd64 \
+    --linux-flavours amd64 \
+    --bootappend-live "boot=live components persistence username=hearth hostname=hearthos console=tty0 console=ttyS0,115200n8 random.trust_cpu=on" \
+    --bootappend-live-failsafe "boot=live components username=hearth hostname=hearthos noapic noapm nodma nomodeset nosplash vga=normal console=tty0 console=ttyS0,115200n8" \
+    --iso-application "Hearth OS" \
+    --iso-preparer "Hearth OS live-build" \
+    --iso-publisher "Hearth OS" \
+    --iso-volume "HEARTHOS" \
+    --image-name "hearthos" \
+    "$@"

@@ -1,0 +1,6 @@
+Hearth OS 0.1.0 — a local-first agent system.
+
+The assistant listens on http://127.0.0.1:7777/
+Live sign-in: hearth / hearth
+Install to a disk with Calamares, or run: sudo hearth-install
+

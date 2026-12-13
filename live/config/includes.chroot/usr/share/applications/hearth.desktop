@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hearth
+Comment=Local assistant
+Exec=firefox-esr http://127.0.0.1:7777/
+Icon=utilities-terminal
+Terminal=false
+Categories=Utility;
+StartupNotify=false

@@ -1,0 +1,47 @@
+name: Build ISO
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "desktop includes the Openbox session, Firefox, and Calamares. slim is a console image."
+        default: slim
+        type: choice
+        options:
+          - slim
+          - desktop
+      bundle_runtimes:
+        description: "Compile llama.cpp and whisper.cpp into the image."
+        default: "0"
+        type: choice
+        options:
+          - "0"
+          - "1"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the hybrid ISO
+        run: |
+          sudo env \
+            HEARTH_PROFILE="${{ github.event.inputs.profile || 'slim' }}" \
+            BUNDLE_RUNTIMES="${{ github.event.inputs.bundle_runtimes || '0' }}" \
+            ./build/build-iso.sh
+      - name: Upload the ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: hearthos-amd64-iso
+          path: |
+            out/hearthos-amd64.iso
+            out/SHA256SUMS
+          retention-days: 14
+          if-no-files-found: error

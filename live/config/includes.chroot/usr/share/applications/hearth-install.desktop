@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install Hearth OS
+Comment=Install this live system to a disk
+Exec=sudo calamares
+Icon=system-software-install
+Terminal=false
+Categories=System;
+StartupNotify=true

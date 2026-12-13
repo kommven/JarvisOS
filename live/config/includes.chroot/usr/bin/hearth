@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0
+export PYTHONPATH="/usr/lib/hearth${PYTHONPATH:+:$PYTHONPATH}"
+exec /usr/bin/python3 -m hearth "$@"

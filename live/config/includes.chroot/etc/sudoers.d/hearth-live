@@ -1,0 +1,2 @@
+# Live session only. The disk installer removes this file.
+hearth ALL=(ALL) NOPASSWD:ALL

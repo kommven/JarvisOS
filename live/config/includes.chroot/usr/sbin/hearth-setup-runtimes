@@ -1,0 +1,74 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# Build llama.cpp and whisper.cpp from pinned commits and install a tiny Whisper model.
+# Both projects are MIT licensed. The model file is verified before it is kept.
+set -euo pipefail
+
+LLAMA_URL="${LLAMA_URL:-https://github.com/ggml-org/llama.cpp.git}"
+LLAMA_COMMIT="${LLAMA_COMMIT:-1579b02545274244eb159d204218d8dfab37baf0}"
+WHISPER_URL="${WHISPER_URL:-https://github.com/ggml-org/whisper.cpp.git}"
+WHISPER_COMMIT="${WHISPER_COMMIT:-96ec4d9823e9d0211944172da35f9f29134af990}"
+WHISPER_MODEL_URL="${WHISPER_MODEL_URL:-https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin}"
+WHISPER_MODEL_SHA256="${WHISPER_MODEL_SHA256:-be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21}"
+
+fetch_commit() {
+    local url=$1 commit=$2 dest=$3
+    rm -rf "$dest"
+    mkdir -p "$dest"
+    git -C "$dest" init
+    git -C "$dest" remote add origin "$url"
+    git -C "$dest" fetch --depth 1 origin "$commit"
+    git -C "$dest" checkout --detach FETCH_HEAD
+    local head
+    head=$(git -C "$dest" rev-parse HEAD)
+    if [[ "$head" != "$commit" ]]; then
+        echo "Expected $commit but fetched $head from $url" >&2
+        exit 1
+    fi
+}
+
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "hearth-setup-runtimes must run as root so it can install into /usr/local." >&2
+    exit 1
+fi
+
+if ! command -v cmake >/dev/null 2>&1 || ! command -v g++ >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends cmake g++ make pkg-config git ca-certificates curl
+fi
+
+src=/tmp/hearth-src
+rm -rf "$src"
+mkdir -p "$src"
+jobs=$(nproc)
+if [[ "$jobs" -gt 4 ]]; then
+    jobs=4
+fi
+
+fetch_commit "$LLAMA_URL" "$LLAMA_COMMIT" "$src/llama.cpp"
+cmake -S "$src/llama.cpp" -B "$src/llama.cpp/build" \
+    -DGGML_NATIVE=OFF \
+    -DLLAMA_BUILD_TESTS=OFF \
+    -DLLAMA_CURL=OFF \
+    -DCMAKE_BUILD_TYPE=Release
+cmake --build "$src/llama.cpp/build" -j"$jobs" --target llama-server
+llama_bin=$(find "$src/llama.cpp/build" -type f -name llama-server -perm -111 | head -n 1)
+install -m 0755 "$llama_bin" /usr/local/bin/llama-server
+
+fetch_commit "$WHISPER_URL" "$WHISPER_COMMIT" "$src/whisper.cpp"
+cmake -S "$src/whisper.cpp" -B "$src/whisper.cpp/build" \
+    -DGGML_NATIVE=OFF \
+    -DCMAKE_BUILD_TYPE=Release
+cmake --build "$src/whisper.cpp/build" -j"$jobs" --target whisper-cli
+whisper_bin=$(find "$src/whisper.cpp/build" -type f -name whisper-cli -perm -111 | head -n 1)
+install -m 0755 "$whisper_bin" /usr/local/bin/whisper-cli
+
+install -d -m 0755 /usr/share/hearth/voice
+tmp=$(mktemp)
+curl -L --fail --retry 3 -o "$tmp" "$WHISPER_MODEL_URL"
+echo "$WHISPER_MODEL_SHA256  $tmp" | sha256sum -c -
+install -m 0644 "$tmp" /usr/share/hearth/voice/ggml-tiny.bin
+rm -f "$tmp" 
+rm -rf "$src"
+echo "llama-server and whisper-cli are installed. Piper uses espeak-ng until a Piper voice model is added."

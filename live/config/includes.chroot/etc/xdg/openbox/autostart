@@ -1,0 +1,12 @@
+#!/bin/sh
+# Openbox session startup for the live desktop.
+xsetroot -solid '#14110e' &
+if command -v nm-applet >/dev/null 2>&1; then
+    nm-applet >/dev/null 2>&1 &
+fi
+if command -v tint2 >/dev/null 2>&1; then
+    tint2 >/dev/null 2>&1 &
+fi
+if command -v firefox-esr >/dev/null 2>&1; then
+    firefox-esr --new-window 'http://127.0.0.1:7777/' >/dev/null 2>&1 &
+fi

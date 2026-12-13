@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+out/
+build/work/
+build/debian-chroot/
+*.iso
+*.img
+*.gguf
+*.partial
+.DS_Store

@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearth</title>
+<style>
+  :root {
+    --bg: #14110e;
+    --bg-2: #1e1914;
+    --bg-3: #2a231c;
+    --ink: #f4efe6;
+    --muted: #b5a89a;
+    --line: #3d342b;
+    --ember: #e07a3d;
+    --ember-2: #ffb07a;
+    --good: #8fbf7f;
+    --warn: #e0b15a;
+    --bad: #d4654a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+  body {
+    font: 16px/1.45 "Segoe UI", "Liberation Sans", sans-serif;
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  #app { display: grid; grid-template-columns: 280px 1fr; min-height: 100%; }
+  aside {
+    background: var(--bg-2);
+    border-right: 1px solid var(--line);
+    padding: 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .mark { font-family: Georgia, "Iowan Old Style", serif; font-size: 32px; letter-spacing: -0.03em; }
+  .mark span { color: var(--ember); }
+  .quiet { color: var(--muted); font-size: 13px; }
+  nav { display: flex; flex-direction: column; gap: 6px; }
+  nav button, .bar button, .row button, .composer button {
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    text-align: left;
+  }
+  nav button.active, .bar button.primary, .row button.primary, .composer button.primary {
+    background: var(--ember);
+    color: #1a120c;
+    border-color: var(--ember);
+    font-weight: 650;
+  }
+  .card {
+    background: var(--bg-3);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  progress { width: 100%; height: 10px; accent-color: var(--ember); }
+  main { display: flex; flex-direction: column; min-width: 0; }
+  header.top {
+    padding: 18px 22px 0;
+    font-family: Georgia, "Iowan Old Style", serif;
+    font-size: 22px;
+  }
+  .view { display: none; flex: 1; flex-direction: column; min-height: 0; padding: 12px 22px 22px; }
+  .view.on { display: flex; }
+  #log {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+  .bubble { max-width: 720px; padding: 10px 12px; border-radius: 12px; white-space: pre-wrap; }
+  .bubble.user { align-self: flex-end; background: #3a2a22; }
+  .bubble.assistant { align-self: flex-start; background: var(--bg-3); border: 1px solid var(--line); }
+  .pending, .suggest {
+    border: 1px solid var(--ember);
+    background: #2a2018;
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .pending.danger { border-color: var(--bad); }
+  .composer { display: flex; gap: 8px; }
+  textarea {
+    flex: 1;
+    min-height: 64px;
+    resize: vertical;
+    background: var(--bg-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px;
+  }
+  .list { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+  .mono { font-family: "Liberation Mono", ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; }
+  label { display: block; margin: 8px 0 4px; color: var(--muted); font-size: 13px; }
+  input[type="text"], input[type="password"], input[type="number"], select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .err { color: var(--bad); }
+  .ok { color: var(--good); }
+  @media (max-width: 800px) {
+    #app { grid-template-columns: 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div>
+      <div class="mark">Hear<span>th</span></div>
+      <div class="quiet">Local assistant · v{{VERSION}}</div>
+    </div>
+    <nav>
+      <button type="button" data-view="chat" class="active">Chat</button>
+      <button type="button" data-view="skills">Skills</button>
+      <button type="button" data-view="memory">Memory</button>
+      <button type="button" data-view="audit">Audit log</button>
+      <button type="button" data-view="settings">Settings</button>
+    </nav>
+    <div class="card" id="model-card">
+      <div id="model-summary" class="quiet">Checking this machine…</div>
+      <progress id="model-progress" value="0" max="100" hidden></progress>
+      <div class="row" style="display:flex; gap:8px; margin-top:8px;">
+        <button type="button" id="download-model" class="primary">Download model</button>
+        <button type="button" id="cancel-model">Cancel</button>
+      </div>
+    </div>
+    <div class="quiet" id="persist"></div>
+    <div class="quiet" id="voice-line"></div>
+  </aside>
+  <main>
+    <header class="top" id="title">Chat</header>
+    <section class="view on" id="view-chat">
+      <div id="log"></div>
+      <div id="suggestion"></div>
+      <div id="pending"></div>
+      <form class="composer" id="composer">
+        <textarea id="message" placeholder="Ask Hearth. Commands such as “disk space” work before a model is downloaded."></textarea>
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
+    <section class="view" id="view-skills"><div class="list" id="skills"></div></section>
+    <section class="view" id="view-memory">
+      <form id="memory-form" class="card">
+        <label>Your name</label>
+        <input id="user-name" type="text" autocomplete="name">
+        <label>Assistant name</label>
+        <input id="assistant-name" type="text">
+        <label>Remember this</label>
+        <input id="fact" type="text" placeholder="I prefer short answers">
+        <div class="row" style="margin-top:10px;"><button class="primary" type="submit">Save memory</button></div>
+      </form>
+      <div id="facts" class="list" style="margin-top:12px;"></div>
+    </section>
+    <section class="view" id="view-audit"><div class="list" id="audit"></div></section>
+    <section class="view" id="view-settings">
+      <div class="grid">
+        <form id="cloud-form" class="card">
+          <strong>Cloud model</strong>
+          <p class="quiet">Off by default. A key stays in a root-only file on this machine and is sent only to the URL you set.</p>
+          <label><input id="cloud-enabled" type="checkbox"> Allow a cloud backend</label>
+          <label>Backend</label>
+          <select id="backend"><option value="local">Local model</option><option value="cloud">Cloud model</option></select>
+          <label>Base URL (https)</label>
+          <input id="cloud-url" type="text" placeholder="https://api.openai.com/v1">
+          <label>Model name</label>
+          <input id="cloud-model" type="text">
+          <label>API key</label>
+          <input id="cloud-key" type="password" placeholder="Leave blank to keep the saved key">
+          <div class="row" style="margin-top:10px;"><button class="primary" type="submit">Save cloud settings</button></div>
+          <p id="cloud-note" class="quiet"></p>
+        </form>
+        <form id="perm-form" class="card">
+          <strong>Permissions</strong>
+          <p class="quiet">Allow runs immediately. Ask waits for you. Deny never runs. Destructive actions still ask, and they need the word YES.</p>
+          <div id="perms"></div>
+          <div class="row" style="margin-top:10px;"><button class="primary" type="submit">Save permissions</button></div>
+        </form>
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <strong>Roll back a settings change</strong>
+        <p class="quiet">This restores the previous committed settings from the local git history.</p>
+        <button type="button" id="rollback-settings">Roll back settings</button>
+      </div>
+    </section>
+  </main>
+</div>
+<script>
+const TOKEN = "{{TOKEN}}";
+const titles = {chat: "Chat", skills: "Skills", memory: "Memory", audit: "Audit log", settings: "Settings"};
+let pending = null;
+let welcomed = false;
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+async function api(path, options) {
+  const opts = options || {};
+  const headers = Object.assign({"X-Hearth-Token": TOKEN}, opts.headers || {});
+  if (opts.body && !(opts.body instanceof Blob)) {
+    headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(opts.body);
+  }
+  const response = await fetch(path, {
+    method: opts.method || (opts.body ? "POST" : "GET"),
+    headers,
+    body: opts.body
+  });
+  const text = await response.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch (err) { data = {error: text}; }
+  if (!response.ok) throw new Error(data.error || ("Request failed (" + response.status + ")"));
+  return data;
+}
+
+function addBubble(role, text) {
+  const node = document.createElement("div");
+  node.className = "bubble " + role;
+  node.textContent = text;
+  document.getElementById("log").appendChild(node);
+  node.scrollIntoView({block: "end"});
+}
+
+function renderPending(item) {
+  const box = document.getElementById("pending");
+  pending = item;
+  if (!item) { box.innerHTML = ""; return; }
+  const danger = item.destructive ? " danger" : "";
+  box.innerHTML =
+    '<div class="pending' + danger + '"><strong>' + esc(item.summary) + '</strong>' +
+    '<pre class="mono">' + esc(JSON.stringify(item.args_preview, null, 2)) + '</pre>' +
+    (item.destructive ? '<label>Type YES to allow this</label><input id="phrase" type="text" autocomplete="off">' : '') +
+    '<div class="row" style="display:flex; gap:8px; margin-top:8px;">' +
+    '<button type="button" class="primary" id="approve">Approve</button>' +
+    '<button type="button" id="deny">Cancel</button></div></div>';
+  document.getElementById("approve").onclick = () => decide(true);
+  document.getElementById("deny").onclick = () => decide(false);
+}
+
+async function decide(approve) {
+  if (!pending) return;
+  const phrase = document.getElementById("phrase");
+  const data = await api("/api/confirm", {body: {id: pending.id, approve, phrase: phrase ? phrase.value : ""}});
+  addBubble("assistant", data.reply);
+  renderPending(data.pending);
+  renderSuggestion(data.suggestion);
+}
+
+function renderSuggestion(suggestion) {
+  const box = document.getElementById("suggestion");
+  if (!suggestion) { box.innerHTML = ""; return; }
+  const passed = suggestion.tests_passed ? "The draft test passed." : "The draft test did not pass.";
+  box.innerHTML = '<div class="suggest">You have asked for this three times. A skill named <strong>' +
+    esc(suggestion.staged_skill || "") + '</strong> is staged for review. ' + esc(passed) +
+    ' Open Skills to approve or reject it.</div>';
+}
+
+async function refreshStatus() {
+  const status = await api("/api/status");
+  const model = status.model || {};
+  const active = model.active;
+  const recommended = model.recommended;
+  const download = model.download || {};
+  const summary = document.getElementById("model-summary");
+  if (active) summary.textContent = "Model ready: " + active.name;
+  else if (recommended) summary.textContent = "Suggested model: " + recommended.name + " (" + Math.round(recommended.bytes / 1000000) + " MB).";
+  else summary.textContent = "No pinned model fits this machine. Tools still work.";
+  const bar = document.getElementById("model-progress");
+  if (download.state === "downloading") {
+    bar.hidden = false;
+    bar.value = download.percent || 0;
+    summary.textContent = (download.message || "Downloading") + " " + (download.percent || 0) + "%";
+  } else {
+    bar.hidden = download.state !== "error";
+    if (download.state === "error") summary.textContent = download.message || "Download failed.";
+  }
+  document.getElementById("persist").textContent = (status.persistence && status.persistence.detail) || "";
+  const voice = status.voice || {};
+  document.getElementById("voice-line").textContent =
+    "Voice: " + (voice.tts || "not installed") +
+    (voice.stt ? " · speech-to-text ready" : " · speech-to-text optional") +
+    (voice.wake ? " · wake word installed" : " · push to talk");
+  if (!welcomed && status.welcome) {
+    addBubble("assistant", status.welcome);
+    welcomed = true;
+  }
+  renderPending(status.pending);
+  return status;
+}
+
+document.querySelectorAll("nav button").forEach((button) => {
+  button.onclick = async () => {
+    document.querySelectorAll("nav button").forEach((item) => item.classList.remove("active"));
+    button.classList.add("active");
+    document.querySelectorAll(".view").forEach((view) => view.classList.remove("on"));
+    document.getElementById("view-" + button.dataset.view).classList.add("on");
+    document.getElementById("title").textContent = titles[button.dataset.view];
+    if (button.dataset.view === "skills") await loadSkills();
+    if (button.dataset.view === "memory") await loadMemory();
+    if (button.dataset.view === "audit") await loadAudit();
+    if (button.dataset.view === "settings") await loadSettings();
+  };
+});
+
+document.getElementById("composer").onsubmit = async (event) => {
+  event.preventDefault();
+  const box = document.getElementById("message");
+  const message = box.value.trim();
+  if (!message) return;
+  box.value = "";
+  addBubble("user", message);
+  try {
+    const data = await api("/api/chat", {body: {message}});
+    addBubble("assistant", data.reply);
+    renderPending(data.pending);
+    renderSuggestion(data.suggestion);
+  } catch (err) {
+    addBubble("assistant", err.message);
+  }
+};
+
+document.getElementById("download-model").onclick = async () => {
+  try {
+    await api("/api/model/download", {body: {}});
+    await refreshStatus();
+  } catch (err) {
+    document.getElementById("model-summary").textContent = err.message;
+  }
+};
+document.getElementById("cancel-model").onclick = async () => {
+  await api("/api/model/cancel", {body: {}});
+  await refreshStatus();
+};
+
+async function loadSkills() {
+  const data = await api("/api/skills");
+  const root = document.getElementById("skills");
+  root.innerHTML = "";
+  (data.staged || []).forEach((skill) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const test = skill.test || {};
+    card.innerHTML = "<strong>Staged: " + esc(skill.name) + "</strong><p>" + esc(skill.description || "") +
+      "</p><p class='" + (test.ok ? "ok" : "err") + "'>Sandbox: " + esc(test.mode || "unknown") +
+      ". " + (test.ok ? "Tests passed." : "Tests did not pass.") + "</p><pre class='mono'>" +
+      esc(JSON.stringify(skill.files || {}, null, 2)).slice(0, 4000) + "</pre>" +
+      "<div class='row' style='display:flex; gap:8px;'><button type='button' data-approve='" + esc(skill.name) +
+      "'>Approve and commit</button><button type='button' data-reject='" + esc(skill.name) + "'>Reject</button></div>";
+    root.appendChild(card);
+  });
+  (data.approved || []).forEach((skill) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = "<strong>Approved: " + esc(skill.name) + "</strong><p>" + esc(skill.description || "") + "</p>";
+    root.appendChild(card);
+  });
+  if (!(data.staged || []).length && !(data.approved || []).length) {
+    root.innerHTML = "<p class='quiet'>No skills yet. Repeating a request three times drafts one for you to review.</p>";
+  }
+  root.querySelectorAll("[data-approve]").forEach((button) => {
+    button.onclick = async () => {
+      await api("/api/skills/approve", {body: {name: button.dataset.approve}});
+      await loadSkills();
+    };
+  });
+  root.querySelectorAll("[data-reject]").forEach((button) => {
+    button.onclick = async () => {
+      await api("/api/skills/reject", {body: {name: button.dataset.reject}});
+      await loadSkills();
+    };
+  });
+  const rollback = document.createElement("button");
+  rollback.type = "button";
+  rollback.textContent = "Roll back the last skill";
+  rollback.onclick = async () => {
+    const phrase = window.prompt("Type YES to roll back the last skill commit.");
+    if (phrase !== "YES") return;
+    await api("/api/skills/rollback", {body: {phrase}});
+    await loadSkills();
+  };
+  root.appendChild(rollback);
+}
+
+async function loadMemory() {
+  const data = await api("/api/memory");
+  document.getElementById("user-name").value = (data.preferences && data.preferences.user_name) || "";
+  document.getElementById("assistant-name").value = (data.preferences && data.preferences.assistant_name) || "Hearth";
+  const facts = document.getElementById("facts");
+  facts.innerHTML = "";
+  (data.facts || []).slice().reverse().forEach((fact) => {
+    const row = document.createElement("div");
+    row.className = "card";
+    row.textContent = fact.text;
+    facts.appendChild(row);
+  });
+}
+
+document.getElementById("memory-form").onsubmit = async (event) => {
+  event.preventDefault();
+  await api("/api/memory", {body: {
+    user_name: document.getElementById("user-name").value,
+    assistant_name: document.getElementById("assistant-name").value,
+    fact: document.getElementById("fact").value
+  }});
+  document.getElementById("fact").value = "";
+  await loadMemory();
+};
+
+async function loadAudit() {
+  const data = await api("/api/audit");
+  const root = document.getElementById("audit");
+  root.innerHTML = "";
+  (data.entries || []).slice().reverse().forEach((entry) => {
+    const row = document.createElement("div");
+    row.className = "card mono";
+    row.textContent = (entry.ts || "") + "  " + entry.tool + "  " + entry.decision + " → " + entry.outcome +
+      (entry.destructive ? "  destructive" : "") + "\n" + JSON.stringify(entry.args);
+    root.appendChild(row);
+  });
+}
+
+async function loadSettings() {
+  const data = await api("/api/settings");
+  document.getElementById("cloud-enabled").checked = !!data.cloud_enabled;
+  document.getElementById("backend").value = data.backend || "local";
+  document.getElementById("cloud-url").value = data.cloud_base_url || "";
+  document.getElementById("cloud-model").value = data.cloud_model || "";
+  document.getElementById("cloud-note").textContent = data.cloud_key_set ? "A key is saved on this machine." : "No key is saved.";
+  const perms = document.getElementById("perms");
+  perms.innerHTML = "";
+  Object.keys(data.permissions || {}).sort().forEach((name) => {
+    const label = document.createElement("label");
+    label.textContent = name;
+    const select = document.createElement("select");
+    select.dataset.tool = name;
+    ["allow", "ask", "deny"].forEach((level) => {
+      const option = document.createElement("option");
+      option.value = level;
+      option.textContent = level;
+      if (data.permissions[name] === level) option.selected = true;
+      select.appendChild(option);
+    });
+    label.appendChild(select);
+    perms.appendChild(label);
+  });
+}
+
+document.getElementById("cloud-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const body = {
+    cloud_enabled: document.getElementById("cloud-enabled").checked,
+    backend: document.getElementById("backend").value,
+    cloud_base_url: document.getElementById("cloud-url").value,
+    cloud_model: document.getElementById("cloud-model").value
+  };
+  const key = document.getElementById("cloud-key").value;
+  if (key) body.cloud_key = key;
+  try {
+    await api("/api/settings", {body});
+    document.getElementById("cloud-key").value = "";
+    await loadSettings();
+  } catch (err) {
+    document.getElementById("cloud-note").textContent = err.message;
+  }
+};
+
+document.getElementById("perm-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const tools = {};
+  document.querySelectorAll("#perms select").forEach((select) => { tools[select.dataset.tool] = select.value; });
+  await api("/api/permissions", {body: {tools}});
+  await loadSettings();
+};
+
+document.getElementById("rollback-settings").onclick = async () => {
+  const phrase = window.prompt("Type YES to roll back the last settings change.");
+  if (phrase !== "YES") return;
+  await api("/api/changes/rollback", {body: {phrase}});
+  await loadSettings();
+};
+
+refreshStatus().catch((err) => addBubble("assistant", err.message));
+setInterval(() => { refreshStatus().catch(() => {}); }, 3000);
+</script>
+</body>
+</html>

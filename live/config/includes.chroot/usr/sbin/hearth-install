@@ -1,0 +1,176 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# Install the running live system onto a whole disk, using btrfs and GRUB.
+set -euo pipefail
+
+partition_device() {
+    local disk=$1 index=$2 base
+    base=${disk##*/}
+    if printf '%s\n' "$base" | grep -Eq '^(nvme|mmcblk|loop)'; then
+        printf '%sp%s\n' "$disk" "$index"
+    else
+        printf '%s%s\n' "$disk" "$index"
+    fi
+}
+
+parent_disk() {
+    local src=${1:-} base
+    base=${src##*/}
+    if [[ "$base" =~ ^(nvme[0-9]+n[0-9]+)p[0-9]+$ ]]; then
+        printf '/dev/%s\n' "${BASH_REMATCH[1]}"
+    elif [[ "$base" =~ ^(mmcblk[0-9]+|loop[0-9]+)p[0-9]+$ ]]; then
+        printf '/dev/%s\n' "${BASH_REMATCH[1]}"
+    elif [[ "$base" =~ ^([a-z]+)[0-9]+$ ]]; then
+        printf '/dev/%s\n' "${BASH_REMATCH[1]}"
+    else
+        printf '%s\n' "$src"
+    fi
+}
+
+if [[ "${1:-}" == "--partition-name" ]]; then
+    partition_device "${2:?disk}" "${3:?index}"
+    exit 0
+fi
+
+if [[ "${1:-}" == "--plan" ]]; then
+    disk=${2:?disk}
+    printf 'bios=%s\n' "$(partition_device "$disk" 1)"
+    printf 'efi=%s\n' "$(partition_device "$disk" 2)"
+    printf 'root=%s\n' "$(partition_device "$disk" 3)"
+    exit 0
+fi
+
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "hearth-install must run as root." >&2
+    exit 1
+fi
+
+disk=${1:?usage: hearth-install /dev/disk}
+if [[ ! -b "$disk" ]]; then
+    echo "Not a block device: $disk" >&2
+    exit 1
+fi
+
+live_source=$(findmnt -n -o SOURCE /run/live/medium 2>/dev/null || true)
+if [[ -n "$live_source" ]]; then
+    live_disk=$(parent_disk "$live_source")
+    if [[ "$disk" == "$live_disk" ]]; then
+        echo "Refusing to install onto the live USB ($disk)." >&2
+        exit 1
+    fi
+fi
+
+if awk '{print $1}' /proc/mounts | grep -q "^${disk}"; then
+    echo "Refusing to erase $disk because it has a mounted partition." >&2
+    exit 1
+fi
+
+if [[ "${2:-}" != "--yes" || "${HEARTH_INSTALL_CONFIRM:-}" != "INSTALL" ]]; then
+    echo "This erases everything on $disk and installs Hearth OS."
+    read -r -p "Type the device name ($disk) to continue: " typed
+    if [[ "$typed" != "$disk" ]]; then
+        echo "Cancelled." >&2
+        exit 1
+    fi
+    read -r -p "Type INSTALL to erase it: " word
+    if [[ "$word" != "INSTALL" ]]; then
+        echo "Cancelled." >&2
+        exit 1
+    fi
+    read -r -p "New username [hearth]: " username
+    username=${username:-hearth}
+    read -r -s -p "Password: " password
+    echo
+    read -r -s -p "Password again: " password2
+    echo
+    if [[ -z "$password" || "$password" != "$password2" ]]; then
+        echo "The passwords did not match." >&2
+        exit 1
+    fi
+else
+    username=${HEARTH_INSTALL_USER:-hearth}
+    password=${HEARTH_INSTALL_PASSWORD:-}
+    if [[ -z "$password" ]]; then
+        echo "Set HEARTH_INSTALL_PASSWORD for a non-interactive install." >&2
+        exit 1
+    fi
+fi
+
+squash=/run/live/medium/live/filesystem.squashfs
+if [[ ! -f "$squash" ]]; then
+    echo "Cannot find the live filesystem at $squash. Boot the Hearth OS image first." >&2
+    exit 1
+fi
+
+bios=$(partition_device "$disk" 1)
+efi=$(partition_device "$disk" 2)
+root=$(partition_device "$disk" 3)
+
+parted -s "$disk" mklabel gpt
+parted -s "$disk" mkpart biosgrub 1MiB 2MiB
+parted -s "$disk" set 1 bios_grub on
+parted -s "$disk" mkpart ESP fat32 2MiB 514MiB
+parted -s "$disk" set 2 esp on
+parted -s "$disk" mkpart root btrfs 514MiB 100%
+partprobe "$disk" || true
+sleep 2
+
+mkfs.vfat -F 32 -n EFI "$efi"
+mkfs.btrfs -f -L hearth "$root"
+
+target=$(mktemp -d /mnt/hearth-install.XXXXXX)
+cleanup() {
+    umount -R "$target" 2>/dev/null || true
+    rmdir "$target" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+mount "$root" "$target"
+btrfs subvolume create "$target/@"
+btrfs subvolume create "$target/@home"
+btrfs subvolume create "$target/@snapshots"
+umount "$target"
+mount -o subvol=@,compress=zstd,noatime "$root" "$target"
+mkdir -p "$target/home" "$target/.snapshots" "$target/boot/efi"
+mount -o subvol=@home,noatime "$root" "$target/home"
+mount -o subvol=@snapshots,noatime "$root" "$target/.snapshots"
+mount "$efi" "$target/boot/efi"
+
+unsquashfs -f -d "$target" "$squash"
+
+root_uuid=$(blkid -s UUID -o value "$root")
+efi_uuid=$(blkid -s UUID -o value "$efi")
+cat > "$target/etc/fstab" <<EOF
+UUID=$root_uuid / btrfs subvol=@,compress=zstd,noatime 0 1
+UUID=$root_uuid /home btrfs subvol=@home,noatime 0 2
+UUID=$root_uuid /.snapshots btrfs subvol=@snapshots,noatime 0 2
+UUID=$efi_uuid /boot/efi vfat umask=0077 0 2
+EOF
+
+rm -f "$target/etc/sudoers.d/hearth-live"
+rm -f "$target/etc/lightdm/lightdm.conf.d/50-hearth.conf"
+cat > "$target/etc/lightdm/lightdm.conf.d/50-hearth.conf" <<EOF
+[Seat:*]
+greeter-session=lightdm-gtk-greeter
+user-session=openbox
+EOF
+
+for fs in dev dev/pts proc sys run; do
+    mount --bind "/$fs" "$target/$fs"
+done
+
+if ! chroot "$target" id "$username" >/dev/null 2>&1; then
+    chroot "$target" useradd --create-home --shell /bin/bash --groups sudo,audio,video,plugdev,netdev,hearth "$username"
+fi
+echo "$username:$password" | chroot "$target" chpasswd
+
+chroot "$target" grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=hearth --no-nvram
+chroot "$target" grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram
+chroot "$target" grub-install --target=i386-pc "$disk"
+chroot "$target" update-grub
+
+if ! chroot "$target" snapper -c root create-config /; then
+    echo "snapper was not configured. The assistant can still keep tar snapshots of its own state." >&2
+fi
+
+echo "Installed Hearth OS on $disk. You can reboot and remove the USB stick."

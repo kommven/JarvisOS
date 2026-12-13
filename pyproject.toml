@@ -1,0 +1,10 @@
+[project]
+name = "hearth"
+version = "0.1.0"
+description = "Hearth, the built-in assistant for JarvisOS"
+requires-python = ">=3.11"
+license = "GPL-3.0"
+
+[tool.pytest.ini_options]
+testpaths = ["agent/tests"]
+pythonpath = ["agent"]
