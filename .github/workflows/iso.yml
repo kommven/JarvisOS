@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: "desktop includes the Openbox session, Firefox, and Calamares. slim is a console image."
+        description: "desktop is the Jarvis shell on Openbox, with Hearth, Firefox, and Calamares. slim is a console image."
         default: slim
         type: choice
         options:

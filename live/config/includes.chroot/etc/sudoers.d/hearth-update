@@ -1,0 +1,2 @@
+# Allow the logged-in admin to start the open-source upgrade without a password prompt.
+%sudo ALL=(root) NOPASSWD: /usr/sbin/hearth-update

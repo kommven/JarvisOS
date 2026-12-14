@@ -1,0 +1,37 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# Upgrade installed packages from the configured Debian archive.
+# This does not enable contrib or non-free.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+export PYTHONPATH="/usr/lib/hearth${PYTHONPATH:+:$PYTHONPATH}"
+
+status=/var/lib/hearth/startup.json
+mkdir -p /var/lib/hearth
+
+sources=$(cat /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true)
+if ! python3 -m hearth.session sources-open "$sources"; then
+    python3 -m hearth.session mark offline || true
+    echo "Refusing to update because a non-free or contrib archive is enabled." >&2
+    exit 1
+fi
+
+for _ in $(seq 1 90); do
+    if ip route show default 2>/dev/null | grep -q .; then
+        break
+    fi
+    sleep 2
+done
+
+if ! ip route show default 2>/dev/null | grep -q .; then
+    python3 -m hearth.session mark offline
+    exit 0
+fi
+
+python3 -m hearth.session mark updating
+
+apt-get update
+apt-get upgrade -y \
+    -o Dpkg::Options::=--force-confdef \
+    -o Dpkg::Options::=--force-confold
+python3 -m hearth.session mark ready

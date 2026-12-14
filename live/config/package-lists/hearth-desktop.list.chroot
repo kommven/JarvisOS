@@ -1,5 +1,9 @@
 openbox
-tint2
+picom
+feh
+x11-utils
+python3-gi
+gir1.2-gtk-3.0
 pcmanfm
 lxterminal
 lightdm

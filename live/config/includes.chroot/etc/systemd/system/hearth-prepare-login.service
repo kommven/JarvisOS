@@ -1,0 +1,12 @@
+[Unit]
+Description=Prepare the Hearth login and NetworkManager
+After=live-config.service systemd-sysusers.service
+Before=display-manager.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/hearth-prepare-login
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -169,6 +169,9 @@ chroot "$target" grub-install --target=x86_64-efi --efi-directory=/boot/efi --re
 chroot "$target" grub-install --target=i386-pc "$disk"
 chroot "$target" update-grub
 
+mkdir -p "$target/etc/hearth"
+touch "$target/etc/hearth/installed"
+
 if ! chroot "$target" snapper -c root create-config /; then
     echo "snapper was not configured. The assistant can still keep tar snapshots of its own state." >&2
 fi

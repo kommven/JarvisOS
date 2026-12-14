@@ -131,6 +131,7 @@
     </nav>
     <div class="card" id="model-card">
       <div id="model-summary" class="quiet">Checking this machine…</div>
+      <div id="startup-line" class="quiet"></div>
       <progress id="model-progress" value="0" max="100" hidden></progress>
       <div class="row" style="display:flex; gap:8px; margin-top:8px;">
         <button type="button" id="download-model" class="primary">Download model</button>
@@ -290,6 +291,9 @@ async function refreshStatus() {
     if (download.state === "error") summary.textContent = download.message || "Download failed.";
   }
   document.getElementById("persist").textContent = (status.persistence && status.persistence.detail) || "";
+  const startup = status.startup || {};
+  const startupLine = document.getElementById("startup-line");
+  if (startupLine) startupLine.textContent = startup.message || "";
   const voice = status.voice || {};
   document.getElementById("voice-line").textContent =
     "Voice: " + (voice.tts || "not installed") +

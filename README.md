@@ -78,7 +78,7 @@ The image is written to `out/hearthos-amd64.iso`, with `out/SHA256SUMS` beside i
 Useful switches:
 
 - `HEARTH_PROFILE=slim` builds a console image without the desktop, Firefox, or Calamares. The assistant still starts.
-- `HEARTH_PROFILE=desktop` is the default. It includes Openbox, Firefox ESR, NetworkManager, and Calamares.
+- `HEARTH_PROFILE=desktop` is the default. It includes the Jarvis shell on Openbox, Firefox ESR, NetworkManager, and Calamares.
 - `BUNDLE_RUNTIMES=1` compiles pinned `llama.cpp` and `whisper.cpp` into the image and downloads the Whisper tiny model (about 74 MB) after checking its checksum. The default is `1`. Set `BUNDLE_RUNTIMES=0` for a faster image build; you can compile the same runtimes later with `sudo hearth-setup-runtimes`.
 - `INCLUDE_NONFREE_FIRMWARE=1` adds Debian’s `non-free-firmware` archive. Those blobs are not open source. Many laptop Wi-Fi chips need them. Leave this unset for an image built only from Debian `main`. Wired Ethernet and some Atheros Wi-Fi chips work without it.
 
@@ -174,7 +174,7 @@ That password is public. It is only for the live session. The installer asks for
 
 ## First run
 
-Openbox starts and Firefox opens `http://127.0.0.1:7777/`. The page is served on this computer only. If the window does not open, start Firefox and go to that address, or run `hearth status` in a terminal.
+The Jarvis shell starts along the bottom of the screen, and Firefox opens Hearth at `http://127.0.0.1:7777/`. The page is served on this computer only. If the window does not open, press **Hearth** on the bar, or run `hearth status` in a terminal.
 
 On a machine with enough memory, the assistant starts downloading the matching Qwen2.5 model. The sidebar shows the percent complete. Cancel stops it. The weights are the official GGUF files from Qwen, checked against the SHA-256 values in `agent/hearth/data/models.json`. Their license is Apache-2.0.
 
@@ -184,7 +184,7 @@ Speech is optional. espeak-ng can read replies aloud when you turn voice on in S
 
 ## Install to a disk
 
-From the desktop, open **Install Hearth OS**. That starts Calamares, which copies the live system onto the disk you choose. The default filesystem choice is btrfs so snapper can take snapshots.
+From the desktop, open **Install JarvisOS**. That starts Calamares, which copies the live system onto the disk you choose. The default filesystem choice is btrfs so snapper can take snapshots.
 
 Or, from a terminal, for a scripted layout (a small BIOS boot partition, a 512 MB EFI partition, and the rest btrfs):
 
@@ -247,6 +247,10 @@ JarvisOS’s own code, build scripts, and documentation are GPL-3.0. See `LICENS
 | bubblewrap, NetworkManager, Openbox | the corresponding GPL or LGPL |
 
 No component in the default build requires a paid license or an API key.
+
+## Desktop
+
+The desktop profile is a window manager, not a full desktop environment. Openbox places windows. picom adds soft shadows and slightly rounded corners. `jarvis-shell` is one GTK process: a dark bottom bar with the clock, Wi-Fi, battery, and volume, a launcher, and a generated wallpaper. The accent is the same ember used in Hearth. The **Hearth** button opens the assistant, and the assistant also opens at login. GNOME, KDE, and Xfce are not installed. The older tint2 panel is not used.
 
 ## Layout
 
