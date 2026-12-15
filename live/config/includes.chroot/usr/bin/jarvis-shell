@@ -1,0 +1,437 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0
+"""JarvisOS desktop shell: wallpaper, bottom bar, and app launcher.
+
+Openbox remains the window manager. This process replaces a panel, a tray,
+and a separate wallpaper tool so the session stays one small GTK program.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import zlib
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: E402
+
+ACCENT = "#e07a3d"
+INK = "#f4efe6"
+BG = "#14110e"
+BAR = "#1a1612"
+MUTED = "#b5a89a"
+BAR_HEIGHT = 44
+
+APPS = (
+    ("Hearth", "firefox-esr --new-window http://127.0.0.1:7777/"),
+    ("Files", "pcmanfm"),
+    ("Terminal", "lxterminal"),
+    ("Editor", "mousepad"),
+    ("Pictures", "gpicview"),
+    ("Music & video", "mpv"),
+    ("PDF", "mupdf"),
+    ("Browser", "firefox-esr"),
+    ("Calculator", "galculator"),
+    ("Screenshot", "mkdir -p \"$HOME/Pictures\" && scrot \"$HOME/Pictures/jarvis-%Y%m%d-%H%M%S.png\" -e 'notify-send \"Screenshot\" \"$f\"'"),
+    ("Wi-Fi", "nm-connection-editor"),
+    ("Wallpaper", "jarvis-wallpaper next"),
+    ("Colibri setup", "lxterminal -e hearth-colibri"),
+    ("Install JarvisOS", "sudo calamares"),
+)
+
+POWER = (
+    ("Lock", "dm-tool lock"),
+    ("Log out", "openbox --exit"),
+    ("Reboot", "systemctl reboot"),
+    ("Shut down", "systemctl poweroff"),
+)
+
+CSS = f"""
+window.bar {{
+  background-color: {BAR};
+}}
+window.launcher {{
+  background-color: #1e1914;
+  border: 1px solid #3d342b;
+  border-radius: 14px;
+}}
+button {{
+  background: transparent;
+  color: {INK};
+  border: none;
+  border-radius: 8px;
+  padding: 4px 12px;
+  box-shadow: none;
+}}
+button:hover {{
+  background: #2a231c;
+}}
+button.mark {{
+  color: {INK};
+  font-weight: 600;
+}}
+button.accent {{
+  background: {ACCENT};
+  color: #1a120c;
+  font-weight: 600;
+}}
+button.accent:hover {{
+  background: #ffb07a;
+}}
+button.app {{
+  padding: 10px 16px;
+}}
+label.status {{
+  color: {MUTED};
+  padding: 0 8px;
+}}
+""".encode()
+
+
+def run(argv: list[str], timeout: float = 1.5) -> str:
+    try:
+        result = subprocess.run(argv, text=True, capture_output=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return result.stdout.strip()
+
+
+def wifi_label() -> str:
+    text = run(["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"])
+    for line in text.splitlines():
+        parts = line.split(":")
+        if not parts or parts[0] != "wifi":
+            continue
+        state = parts[1] if len(parts) > 1 else ""
+        name = parts[2] if len(parts) > 2 else ""
+        if state == "connected" and name:
+            return name[:16]
+        if state == "unavailable":
+            return "Wi-Fi off"
+        return "Wi-Fi"
+    return "No Wi-Fi"
+
+
+def volume_label() -> str:
+    text = run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
+    if not text:
+        return "Vol"
+    muted = "MUTED" in text.upper()
+    number = ""
+    for token in text.replace("[", " ").replace("]", " ").split():
+        try:
+            number = f"{int(float(token) * 100)}"
+            break
+        except ValueError:
+            continue
+    if muted:
+        return "Muted"
+    return f"Vol {number}%" if number else "Vol"
+
+
+def battery_label() -> str:
+    root = Path("/sys/class/power_supply")
+    if not root.is_dir():
+        return "AC"
+    for path in sorted(root.iterdir()):
+        kind = path / "type"
+        if not kind.is_file() or kind.read_text().strip() != "Battery":
+            continue
+        cap = (path / "capacity").read_text().strip() if (path / "capacity").is_file() else "?"
+        status = (path / "status").read_text().strip() if (path / "status").is_file() else ""
+        short = {"Charging": "chg", "Discharging": "bat", "Full": "full"}.get(status, status[:3].lower())
+        return f"{cap}% {short}".strip()
+    return "AC"
+
+
+def write_wallpaper(path: Path, width: int, height: int, glow_at: tuple[float, float] = (0.72, 0.38)) -> None:
+    """A dark vertical wash with one soft ember glow."""
+    top = (20, 17, 14)
+    bottom = (36, 26, 20)
+    glow = (224, 122, 61)
+    cx, cy = int(width * glow_at[0]), int(height * glow_at[1])
+    radius = int(min(width, height) * 0.28)
+    raw = bytearray()
+    for y in range(height):
+        blend = y / max(height - 1, 1)
+        base = tuple(int(top[i] + (bottom[i] - top[i]) * blend) for i in range(3))
+        raw.append(0)
+        for x in range(width):
+            dx = x - cx
+            dy = (y - cy) * 1.15
+            dist = (dx * dx + dy * dy) ** 0.5
+            if dist < radius:
+                strength = (1 - dist / radius) ** 2 * 0.55
+                pixel = tuple(int(base[i] + (glow[i] - base[i]) * strength) for i in range(3))
+            else:
+                pixel = base
+            raw.extend(pixel)
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        return len(payload).to_bytes(4, "big") + tag + payload + (zlib.crc32(tag + payload) & 0xFFFFFFFF).to_bytes(4, "big")
+    ihdr = width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes((8, 2, 0, 0, 0))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
+    path.write_bytes(png)
+
+
+def wallpaper_files() -> list[Path]:
+    folder = Path("/usr/share/jarvis/wallpapers")
+    if not folder.is_dir():
+        return []
+    return sorted(path for path in folder.glob("*.png") if path.is_file())
+
+
+def paint_wallpaper(width: int, height: int, index: int = 0) -> None:
+    files = wallpaper_files()
+    if files:
+        path = files[index % len(files)]
+    elif shutil.which("feh"):
+        path = Path("/run/jarvis-wallpaper.png")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_wallpaper(path, min(max(width, 640), 1280), min(max(height, 480), 720))
+        except OSError:
+            path = Path.home() / ".cache" / "jarvis-wallpaper.png"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_wallpaper(path, min(max(width, 640), 1280), min(max(height, 480), 720))
+    else:
+        subprocess.run(["xsetroot", "-solid", BG], check=False)
+        return
+    if shutil.which("feh"):
+        subprocess.Popen(["feh", "--bg-fill", str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def brightness_label() -> str:
+    text = run(["brightnessctl", "-m"])
+    for line in text.splitlines():
+        parts = line.split(",")
+        if len(parts) >= 4 and "backlight" in parts[1]:
+            return parts[3]
+    return ""
+
+
+def start_picom() -> None:
+    if not shutil.which("picom"):
+        return
+    config = "/etc/xdg/jarvis/picom.conf"
+    argv = ["picom", "--config", config] if Path(config).is_file() else ["picom"]
+    subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def launch(command: str) -> None:
+    subprocess.Popen(["sh", "-c", command], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class Shell:
+    def __init__(self) -> None:
+        screen = Gdk.Screen.get_default()
+        self.geometry = screen.get_monitor_geometry(0)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.launcher = None
+        self.power = None
+        self.calendar = None
+        self.bar = self._bar()
+        paint_wallpaper(self.geometry.width, self.geometry.height)
+        start_picom()
+        if shutil.which("dunst"):
+            subprocess.Popen(
+                ["dunst", "-conf", "/etc/xdg/jarvis/dunstrc"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        self.bar.show_all()
+        if not brightness_label():
+            self.bright.hide()
+        GLib.idle_add(self._reserve)
+        GLib.timeout_add_seconds(2, self._refresh)
+
+    def _bar(self) -> Gtk.Window:
+        window = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        window.set_title("jarvis-bar")
+        window.set_name("jarvis-bar")
+        window.get_style_context().add_class("bar")
+        window.set_decorated(False)
+        window.set_type_hint(Gdk.WindowTypeHint.DOCK)
+        window.set_accept_focus(False)
+        window.set_keep_above(True)
+        window.stick()
+        window.set_default_size(self.geometry.width, BAR_HEIGHT)
+        window.move(self.geometry.x, self.geometry.y + self.geometry.height - BAR_HEIGHT)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        box.set_margin_start(10)
+        box.set_margin_end(10)
+        box.set_margin_top(4)
+        box.set_margin_bottom(4)
+        mark = Gtk.Button(label="Jarvis")
+        mark.get_style_context().add_class("mark")
+        mark.connect("clicked", lambda *_: self._toggle_launcher())
+        hearth = Gtk.Button(label="Hearth")
+        hearth.get_style_context().add_class("accent")
+        hearth.connect("clicked", lambda *_: launch(APPS[0][1]))
+        box.pack_start(mark, False, False, 0)
+        box.pack_start(hearth, False, False, 0)
+        box.pack_start(Gtk.Label(), True, True, 0)
+        self.volume = Gtk.Button(label=volume_label())
+        self.volume.connect("clicked", self._toggle_mute)
+        self.volume.connect("scroll-event", self._scroll_volume)
+        self.bright = Gtk.Button(label=brightness_label() or "Light")
+        self.bright.connect("clicked", lambda *_: launch("brightnessctl set 10%+"))
+        self.wifi = Gtk.Button(label=wifi_label())
+        self.wifi.connect("clicked", lambda *_: launch("nm-connection-editor"))
+        self.battery = Gtk.Label(label=battery_label())
+        self.battery.get_style_context().add_class("status")
+        self.clock = Gtk.Button(label=GLib.DateTime.new_now_local().format("%H:%M"))
+        self.clock.connect("clicked", lambda *_: self._toggle_popup("calendar"))
+        power = Gtk.Button(label="Power")
+        power.connect("clicked", lambda *_: self._toggle_popup("power"))
+        for widget in (self.volume, self.bright, self.wifi, self.battery, self.clock, power):
+            box.pack_start(widget, False, False, 0)
+        window.add(box)
+        window.connect("destroy", Gtk.main_quit)
+        return window
+
+    def _reserve(self) -> bool:
+        gdk_window = self.bar.get_window()
+        if gdk_window is None:
+            return True
+        width = max(self.geometry.width - 1, 0)
+        values = f"0, 0, 0, {BAR_HEIGHT}, 0, 0, 0, 0, 0, 0, 0, {width}"
+        xid = GdkX11.X11Window.get_xid(gdk_window)
+        if shutil.which("xprop"):
+            subprocess.run(
+                [
+                    "xprop", "-id", str(xid),
+                    "-f", "_NET_WM_STRUT_PARTIAL", "32c",
+                    "-set", "_NET_WM_STRUT_PARTIAL", values,
+                ],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        return False
+
+    def _refresh(self) -> bool:
+        self.volume.set_label(volume_label())
+        self.wifi.set_label(wifi_label())
+        self.battery.set_label(battery_label())
+        self.clock.set_label(GLib.DateTime.new_now_local().format("%H:%M"))
+        if brightness_label():
+            self.bright.set_label(brightness_label())
+            self.bright.show()
+        return True
+
+    def _scroll_volume(self, _button, event) -> bool:
+        if not shutil.which("wpctl"):
+            return False
+        step = "5%+" if event.direction == Gdk.ScrollDirection.UP else "5%-"
+        subprocess.Popen(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", step])
+        return True
+
+    def _toggle_mute(self, *_args) -> None:
+        if shutil.which("wpctl"):
+            subprocess.Popen(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+        self.volume.set_label(volume_label())
+
+    def _toggle_launcher(self) -> None:
+        if self.launcher is not None:
+            self.launcher.destroy()
+            self.launcher = None
+            return
+        window = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        window.set_title("jarvis-launcher")
+        window.set_decorated(False)
+        window.set_keep_above(True)
+        window.set_skip_taskbar_hint(True)
+        window.set_skip_pager_hint(True)
+        window.get_style_context().add_class("launcher")
+        window.set_default_size(240, 1)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_margin_top(10)
+        box.set_margin_bottom(10)
+        box.set_margin_start(8)
+        box.set_margin_end(8)
+        for title, command in APPS:
+            button = Gtk.Button(label=title)
+            button.get_style_context().add_class("app")
+            button.connect("clicked", self._launch_and_close, command)
+            box.pack_start(button, False, False, 0)
+        window.add(box)
+        height = 24 + len(APPS) * 42
+        window.move(self.geometry.x + 12, self.geometry.y + self.geometry.height - BAR_HEIGHT - height - 8)
+        window.show_all()
+        window.present()
+        self.launcher = window
+
+    def _launch_and_close(self, _button, command: str) -> None:
+        launch(command)
+        self._close_launcher()
+
+    def _close_launcher(self) -> None:
+        if self.launcher is not None:
+            self.launcher.destroy()
+            self.launcher = None
+
+    def _toggle_popup(self, kind: str) -> None:
+        current = self.power if kind == "power" else self.calendar
+        if current is not None:
+            current.destroy()
+            if kind == "power":
+                self.power = None
+            else:
+                self.calendar = None
+            return
+        window = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        window.set_decorated(False)
+        window.set_keep_above(True)
+        window.set_skip_taskbar_hint(True)
+        window.get_style_context().add_class("launcher")
+        if kind == "power":
+            window.set_title("jarvis-power")
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            box.set_margin_top(10)
+            box.set_margin_bottom(10)
+            box.set_margin_start(8)
+            box.set_margin_end(8)
+            for title, command in POWER:
+                button = Gtk.Button(label=title)
+                button.get_style_context().add_class("app")
+                button.connect("clicked", self._power_and_close, command)
+                box.pack_start(button, False, False, 0)
+            window.add(box)
+            window.move(self.geometry.x + self.geometry.width - 180, self.geometry.y + self.geometry.height - BAR_HEIGHT - 210)
+            self.power = window
+        else:
+            window.set_title("jarvis-calendar")
+            calendar = Gtk.Calendar()
+            calendar.set_margin_top(8)
+            calendar.set_margin_bottom(8)
+            calendar.set_margin_start(8)
+            calendar.set_margin_end(8)
+            window.add(calendar)
+            window.move(self.geometry.x + self.geometry.width - 280, self.geometry.y + self.geometry.height - BAR_HEIGHT - 240)
+            self.calendar = window
+        window.show_all()
+        window.present()
+
+    def _power_and_close(self, _button, command: str) -> None:
+        launch(command)
+        if self.power is not None:
+            self.power.destroy()
+            self.power = None
+
+
+def main() -> None:
+    GdkX11  # imported so the X11 backend is loaded before the dock window
+    Shell()
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

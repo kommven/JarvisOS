@@ -131,6 +131,8 @@
     </nav>
     <div class="card" id="model-card">
       <div id="model-summary" class="quiet">Checking this machine…</div>
+      <div id="startup-line" class="quiet"></div>
+      <div id="colibri-line" class="quiet"></div>
       <progress id="model-progress" value="0" max="100" hidden></progress>
       <div class="row" style="display:flex; gap:8px; margin-top:8px;">
         <button type="button" id="download-model" class="primary">Download model</button>
@@ -182,6 +184,10 @@
           <div class="row" style="margin-top:10px;"><button class="primary" type="submit">Save cloud settings</button></div>
           <p id="cloud-note" class="quiet"></p>
         </form>
+        <div class="card">
+          <strong>Colibri</strong>
+          <p class="quiet">Optional offline models. Nothing is downloaded until you ask. The full GLM-5.2 needs about 430 GB of NVMe and is very slow on a laptop. Smaller models are the practical choice. Open Colibri setup from the Jarvis menu; it picks a model that fits this machine. Hearth uses it automatically at 127.0.0.1:8000 when it is running, and keeps working without it.</p>
+        </div>
         <form id="perm-form" class="card">
           <strong>Permissions</strong>
           <p class="quiet">Allow runs immediately. Ask waits for you. Deny never runs. Destructive actions still ask, and they need the word YES.</p>
@@ -290,6 +296,12 @@ async function refreshStatus() {
     if (download.state === "error") summary.textContent = download.message || "Download failed.";
   }
   document.getElementById("persist").textContent = (status.persistence && status.persistence.detail) || "";
+  const startup = status.startup || {};
+  const startupLine = document.getElementById("startup-line");
+  if (startupLine) startupLine.textContent = startup.message || "";
+  const colibri = status.colibri || {};
+  const colibriLine = document.getElementById("colibri-line");
+  if (colibriLine) colibriLine.textContent = colibri.message || "";
   const voice = status.voice || {};
   document.getElementById("voice-line").textContent =
     "Voice: " + (voice.tts || "not installed") +

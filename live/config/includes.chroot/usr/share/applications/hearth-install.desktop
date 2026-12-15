@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Install Hearth OS
+Name=Install JarvisOS
 Comment=Install this live system to a disk
 Exec=sudo calamares
 Icon=system-software-install

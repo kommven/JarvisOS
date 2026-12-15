@@ -1,0 +1,46 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# Runs after live-config and before the display manager.
+# live-config's user-setup ignores LIVE_USER_PASSWORD. It also skips the
+# password when the account already exists, and its built-in hash is the
+# word "live". The USB session sets hearth/hearth here, before LightDM.
+set -u
+
+kmsg() {
+    printf 'hearth-prepare: %s\n' "$*" >/dev/kmsg 2>/dev/null || true
+    printf 'hearth-prepare: %s\n' "$*"
+}
+
+kmsg "start"
+mkdir -p /var/log /etc/hearth 2>/dev/null || true
+exec >>/var/log/hearth-prepare-login.log 2>&1 || true
+
+groupadd --system hearth || true
+if ! id hearth >/dev/null 2>&1; then
+    err=$(useradd --create-home --shell /bin/bash hearth 2>&1) || kmsg "useradd failed: ${err}"
+fi
+usermod -aG netdev,sudo,audio,video,plugdev,hearth hearth || true
+
+if [[ -f /etc/hearth/installed ]]; then
+    kmsg "installed system, leaving the password alone"
+    exit 0
+fi
+
+if ! id hearth >/dev/null 2>&1; then
+    kmsg "hearth user is missing"
+    exit 1
+fi
+
+# -e avoids pam_pwquality, which rejects this short public password.
+hash='$6$jarvisos$nfyt4QDnWywwWDJj4z3EWgEDR1nrC8gRTl6Jf0.TJTWoX3wCy0tVhZEhZ4/c0dB0kC8csO9DuHuxau6uNpJet0'
+if echo "hearth:${hash}" | chpasswd -e; then
+    passwd -u hearth >/dev/null 2>&1 || true
+    kmsg "password set"
+else
+    kmsg "chpasswd failed"
+    exit 1
+fi
+
+systemctl enable NetworkManager.service >/dev/null 2>&1 || true
+systemctl start NetworkManager.service >/dev/null 2>&1 || true
+exit 0

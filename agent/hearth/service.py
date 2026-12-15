@@ -19,6 +19,7 @@ from .hardware import detect_gpu, detect_ram_mb, persistence_status
 from .llm import LLM, LLMError
 from .memory import MemoryStore
 from .permissions import Policy
+from .session import read_startup
 from .skills import SkillError, SkillStore
 from .snapshots import Snapshots
 from .tools import Toolbox, ToolError
@@ -234,6 +235,8 @@ class HearthAgent:
                 "download": self.llm.progress(),
             },
             "persistence": persistence_status(),
+            "startup": read_startup(self.config.state_dir / "startup.json"),
+            "colibri": self.llm.colibri_status(),
             "voice": self.voice.status(),
             "cloud_enabled": bool(self.llm.settings().get("cloud_enabled")),
             "pending": None if self.pending is None else self.pending.public(),

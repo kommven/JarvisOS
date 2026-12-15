@@ -1,0 +1,34 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# User session startup: Wi-Fi if there is no route, then the open-source upgrade.
+set -u
+export PYTHONPATH="/usr/lib/hearth${PYTHONPATH:+:$PYTHONPATH}"
+
+lockdir="${XDG_RUNTIME_DIR:-/tmp}/hearth-on-login.lock"
+mkdir -p "$(dirname "$lockdir")"
+exec 9>"$lockdir"
+if ! flock -n 9; then
+    exit 0
+fi
+
+if command -v nm-applet >/dev/null 2>&1; then
+    nm-applet >/dev/null 2>&1 &
+fi
+
+has_route=0
+if ip route show default 2>/dev/null | grep -q .; then
+    has_route=1
+fi
+wifi=$(nmcli -t -f TYPE,DEVICE device 2>/dev/null | awk -F: '$1=="wifi" && $2!="" {print $2}' | paste -sd, -)
+if python3 -m hearth.session wifi-needed "$has_route" "$wifi"; then
+    sudo -n python3 -m hearth.session mark wifi >/dev/null 2>&1 || python3 -m hearth.session mark wifi >/dev/null 2>&1 || true
+    if command -v nm-connection-editor >/dev/null 2>&1; then
+        nm-connection-editor >/dev/null 2>&1 &
+    elif command -v lxterminal >/dev/null 2>&1; then
+        lxterminal -e nmtui >/dev/null 2>&1 &
+    fi
+fi
+
+if ! sudo -n /usr/sbin/hearth-update >/tmp/hearth-update.log 2>&1; then
+    sudo -n python3 -m hearth.session mark offline >/dev/null 2>&1 || true
+fi

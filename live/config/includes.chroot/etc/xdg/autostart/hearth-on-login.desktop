@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Hearth login startup
+Comment=Connect Wi-Fi if needed, then update from Debian main
+Exec=/usr/sbin/hearth-on-login
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

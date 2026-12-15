@@ -5,9 +5,39 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 groupadd --system hearth || true
+if ! id hearth >/dev/null 2>&1; then
+    useradd --create-home --shell /bin/bash \
+        --no-user-group -g hearth \
+        --groups sudo,netdev,audio,video,plugdev hearth
+fi
+# live-config skips password setup when this account already exists, and its
+# own default hash is the word "live". Bake in the public USB password.
+if [ ! -f /etc/hearth/installed ]; then
+    echo 'hearth:$6$jarvisos$nfyt4QDnWywwWDJj4z3EWgEDR1nrC8gRTl6Jf0.TJTWoX3wCy0tVhZEhZ4/c0dB0kC8csO9DuHuxau6uNpJet0' | chpasswd -e
+    passwd -u hearth >/dev/null 2>&1 || true
+fi
 systemctl enable hearth.service \
     || ln -sfn ../hearth.service /etc/systemd/system/multi-user.target.wants/hearth.service
+systemctl enable hearth-prepare-login.service \
+    || ln -sfn ../hearth-prepare-login.service /etc/systemd/system/multi-user.target.wants/hearth-prepare-login.service
+systemctl enable NetworkManager.service || true
 systemctl enable serial-getty@ttyS0.service || true
+chmod 0440 /etc/sudoers.d/hearth-live /etc/sudoers.d/hearth-update || true
+
+if [ -f /etc/xdg/openbox/rc.xml ]; then
+    python3 - <<'PY'
+from pathlib import Path
+import re
+path = Path("/etc/xdg/openbox/rc.xml")
+text = path.read_text()
+start = text.find("<theme>")
+end = text.find("</theme>", start)
+if start != -1 and end != -1:
+    block = text[start:end]
+    block = re.sub(r"<name>[^<]*</name>", "<name>Jarvis</name>", block, count=1)
+    path.write_text(text[:start] + block + text[end:])
+PY
+fi
 
 sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
 locale-gen en_US.UTF-8

@@ -1,0 +1,32 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0
+# Opt-in Colibri installer. The ISO does not contain model weights.
+set -u
+cat <<'EOF'
+Colibri runs large open models on this computer. JarvisOS does not include the weights.
+
+The full GLM-5.2 download is about 430 GB of NVMe. On a laptop it can be around
+0.05 tokens per second. Smaller models are the practical choice.
+
+This setup lets Colibri measure the machine and install the model it recommends.
+A download can be stopped and continued later by running Colibri setup again.
+Hearth uses http://127.0.0.1:8000/v1 when Colibri is running, and keeps the
+built-in tools when it is not.
+
+Press Enter to continue, or Ctrl-C to cancel.
+EOF
+read -r _
+dest="${HOME}/.local/share/jarvis/colibri"
+mkdir -p "$(dirname "$dest")"
+if [ ! -e "$dest/start-here.sh" ] && [ ! -e "$dest/coli" ]; then
+    git clone --depth 1 https://github.com/JustVugg/colibri "$dest"
+fi
+cd "$dest"
+if [ -x ./coli ]; then
+    exec ./coli setup --yes
+fi
+if [ -x ./start-here.sh ]; then
+    exec ./start-here.sh --yes
+fi
+echo "Colibri did not include coli or start-here.sh." >&2
+exit 1
