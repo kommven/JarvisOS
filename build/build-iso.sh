@@ -89,6 +89,8 @@ chmod 0755 "${work}/auto/config" "${work}/auto/build" "${work}/auto/clean" \
     "${work}/config/hooks/normal/"*.hook.chroot \
     "${work}/config/includes.chroot/usr/bin/hearth" \
     "${work}/config/includes.chroot/usr/bin/jarvis-shell" \
+    "${work}/config/includes.chroot/usr/bin/jarvis-wallpaper" \
+    "${work}/config/includes.chroot/usr/bin/hearth-colibri" \
     "${work}/config/includes.chroot/usr/sbin/hearth-install" \
     "${work}/config/includes.chroot/usr/sbin/hearth-setup-runtimes" \
     "${work}/config/includes.chroot/usr/sbin/hearth-on-login" \

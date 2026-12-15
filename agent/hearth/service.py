@@ -236,6 +236,7 @@ class HearthAgent:
             },
             "persistence": persistence_status(),
             "startup": read_startup(self.config.state_dir / "startup.json"),
+            "colibri": self.llm.colibri_status(),
             "voice": self.voice.status(),
             "cloud_enabled": bool(self.llm.settings().get("cloud_enabled")),
             "pending": None if self.pending is None else self.pending.public(),

@@ -28,6 +28,33 @@ DEFAULT_SETTINGS = {
     "model_id": "",
 }
 
+COLIBRI_BASE = "http://127.0.0.1:8000/v1"
+COLIBRI_NOTE = (
+    "Colibri is optional and not running. The full GLM-5.2 needs about 430 GB of NVMe "
+    "and is very slow on a laptop. Smaller models are the practical choice."
+)
+
+
+def inference_choice(cloud: bool, colibri: bool, llama: bool) -> str:
+    """Cloud wins when it is explicitly on. Colibri is next, then a local GGUF."""
+    if cloud:
+        return "cloud"
+    if colibri:
+        return "colibri"
+    if llama:
+        return "local"
+    return "builtin"
+
+
+def colibri_model_id(payload: object) -> str:
+    if isinstance(payload, dict):
+        data = payload.get("data")
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, dict) and item.get("id"):
+                    return str(item["id"])
+    return "colibri"
+
 
 class LLMError(RuntimeError):
     pass
@@ -48,6 +75,7 @@ class LLM:
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self._cancel = threading.Event()
+        self._colibri_cache: tuple[float, bool, object] | None = None
         self.models = json.loads((config.package_dir / "data" / "models.json").read_text())["models"]
 
     def settings(self) -> dict:
@@ -65,11 +93,41 @@ class LLM:
         if self.override is not None:
             return "local"
         settings = self.settings()
-        if settings.get("backend") == "cloud" and settings.get("cloud_enabled") and self.key_present():
-            return "cloud"
-        if self.active_path() is not None and (self._healthy() or shutil.which("llama-server")):
-            return "local"
-        return "builtin"
+        cloud = bool(
+            settings.get("backend") == "cloud"
+            and settings.get("cloud_enabled")
+            and self.key_present()
+        )
+        llama = self.active_path() is not None and (self._healthy() or shutil.which("llama-server"))
+        return inference_choice(cloud, self.colibri_up(), bool(llama))
+
+    def colibri_up(self) -> bool:
+        now = time.monotonic()
+        cached = self._colibri_cache
+        if cached is not None and now - cached[0] < 5:
+            return cached[1]
+        payload: object = None
+        up = False
+        try:
+            with urllib.request.urlopen(COLIBRI_BASE + "/models", timeout=0.4) as response:
+                payload = json.loads(response.read().decode("utf-8", "replace"))
+                up = response.status == 200
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+            up = False
+        self._colibri_cache = (now, up, payload)
+        return up
+
+    def colibri_status(self) -> dict:
+        if not self.colibri_up():
+            return {"running": False, "message": COLIBRI_NOTE}
+        payload = self._colibri_cache[2] if self._colibri_cache else None
+        model = colibri_model_id(payload)
+        return {
+            "running": True,
+            "model": model,
+            "url": COLIBRI_BASE,
+            "message": f"Colibri is running {model} on this machine.",
+        }
 
     def recommend(self, ram_mb: int, vram_mb: int = 0) -> dict | None:
         return recommend_model(ram_mb, self.models, vram_mb)
@@ -108,8 +166,16 @@ class LLM:
         settings = self.settings()
         if settings.get("backend") == "cloud" and settings.get("cloud_enabled"):
             return self._cloud(messages, settings)
+        if self.colibri_up():
+            payload = self._colibri_cache[2] if self._colibri_cache else None
+            return self._chat(
+                COLIBRI_BASE + "/chat/completions",
+                messages,
+                colibri_model_id(payload),
+                {"Authorization": "Bearer local"},
+            )
         if not self.ensure_local_server():
-            raise LLMError("The local model is not running. Download one from the Hearth window, then try again.")
+            raise LLMError("The local model is not running. Download one from the Hearth window, or run Colibri setup from the Jarvis menu.")
         return self._chat(self.config.llama_url.rstrip("/") + "/v1/chat/completions", messages, "local", {})
 
     def ensure_local_server(self) -> bool:

@@ -6,6 +6,16 @@ python3-gi
 gir1.2-gtk-3.0
 pcmanfm
 lxterminal
+mousepad
+gpicview
+mpv
+mupdf
+galculator
+scrot
+dunst
+libnotify-bin
+fonts-inter
+dmz-cursor-theme
 lightdm
 lightdm-gtk-greeter
 xorg

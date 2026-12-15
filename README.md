@@ -250,7 +250,9 @@ No component in the default build requires a paid license or an API key.
 
 ## Desktop
 
-The desktop profile is a window manager, not a full desktop environment. Openbox places windows. picom adds soft shadows and slightly rounded corners. `jarvis-shell` is one GTK process: a dark bottom bar with the clock, Wi-Fi, battery, and volume, a launcher, and a generated wallpaper. The accent is the same ember used in Hearth. The **Hearth** button opens the assistant, and the assistant also opens at login. GNOME, KDE, and Xfce are not installed. The older tint2 panel is not used.
+The desktop profile is a window manager, not a full desktop environment. Openbox places windows. picom adds soft shadows and slightly rounded corners. `jarvis-shell` is one GTK process: a dark bottom bar with the clock and calendar, Wi-Fi, battery, brightness, and volume, plus a launcher and a power menu. dunst shows notifications. The accent is the same ember used in Hearth. The **Hearth** button opens the assistant, and the assistant also opens at login. Everyday tools in the launcher are a terminal, file manager, text editor, image viewer, media player, PDF viewer, Firefox, calculator, and a screenshot command. GNOME, KDE, and Xfce are not installed, and there is no second web browser.
+
+Colibri is optional and is not in the image. **Colibri setup** in the Jarvis menu clones it and runs `coli setup --yes`, which picks a model for this machine. The full GLM-5.2 needs about 430 GB of NVMe and is very slow on a laptop. Smaller models are the practical choice. When Colibri is running, Hearth talks to `http://127.0.0.1:8000/v1`. When it is not, Hearth keeps its built-in tools.
 
 ## Layout
 

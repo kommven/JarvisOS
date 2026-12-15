@@ -1,5 +1,9 @@
 #!/bin/sh
 # JarvisOS session. Openbox is the window manager; jarvis-shell is the bar.
+mkdir -p "$HOME/Pictures" "$HOME/.cache"
+if command -v dunst >/dev/null 2>&1; then
+    dunst -conf /etc/xdg/jarvis/dunstrc >/tmp/dunst.log 2>&1 &
+fi
 if [ -x /usr/bin/jarvis-shell ]; then
     /usr/bin/jarvis-shell >/tmp/jarvis-shell.log 2>&1 &
 fi
